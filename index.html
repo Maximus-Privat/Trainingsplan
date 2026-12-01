@@ -1090,8 +1090,59 @@ function tplCards(){
   h+=`<div class="pcard"><div class="ptop"><div><h4>Leerer Plan</h4><span class="sub">Selbst zusammenstellen: Übungen per Auswahlliste, mit Vorschlägen passend zu deinem Ziel.</span></div></div><div class="btnrow"><button class="btn" data-act="p-new">Leeren Plan erstellen</button></div></div>`;
   return h+'</div>';
 }
+/* ---------- Dauerhafter Speicher ---------- */
+let persistOk=null;
+function askPersist(){
+  try{
+    if(!navigator.storage||!navigator.storage.persist)return;
+    navigator.storage.persisted().then(p=>p||navigator.storage.persist()).then(v=>{persistOk=!!v;const e=document.getElementById("persistNote");if(e)e.textContent=persistText();}).catch(()=>{});
+  }catch(e){}
+}
+function persistText(){return persistOk?"Speicher: dauerhaft geschützt ✓. Chrome räumt die Daten nicht automatisch auf.":"Speicher: normal. Chrome darf bei vollem Handyspeicher aufräumen. Sichere deine Daten ab und zu.";}
+
+/* ---------- Sichern, Wiederherstellen, Teilen ---------- */
+function b64enc(str){return btoa(unescape(encodeURIComponent(str)));}
+function b64dec(b){return decodeURIComponent(escape(atob(b)));}
+function backupCode(){return "GYMPLAN-BACKUP:"+b64enc(JSON.stringify(S));}
+function planCode(p){const c=JSON.parse(JSON.stringify(p));delete c.id;return "GYMPLAN-PLAN:"+b64enc(JSON.stringify(c));}
+function cleanPlan(o){
+  if(!o||!Array.isArray(o.days))return null;
+  const p={id:"p"+uid(),name:String(o.name||"Geteilter Plan").slice(0,60),goal:GOALS.some(g=>g.id===o.goal)?o.goal:(o.type==="in"?"in":"muscle"),days:[]};
+  o.days.slice(0,10).forEach(d=>{if(!d||!Array.isArray(d.items))return;p.days.push({u:uid(),name:String(d.name||"Tag").slice(0,40),items:d.items.filter(it=>it&&LIBM[it.lib]).slice(0,30).map(it=>({u:uid(),lib:it.lib,dose:String(it.dose||"").slice(0,40),rest:RESTS.includes(+it.rest)?+it.rest:90}))});});
+  return p.days.length?p:null;
+}
+function bkSection(){
+  let h=`<section class="card" id="bk"><h3>Sichern & Teilen</h3>`;
+  h+=`<p class="sub" style="margin:0">Deine Daten liegen nur auf diesem Handy. Sichere sie ab und zu, z. B. per WhatsApp an dich selbst. So bekommst du sie auch auf ein neues Handy.</p>`;
+  h+=`<div class="btnrow"><button class="btn primary" data-act="bk-save">Alle Daten sichern</button></div>`;
+  h+=`<label class="field" for="bk-in">Sicherung oder geteilten Plan einfügen<textarea id="bk-in" rows="3" placeholder="GYMPLAN-BACKUP:… oder GYMPLAN-PLAN:…" style="border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--fg);padding:8px 10px;font:500 13px var(--body);resize:vertical;min-width:0"></textarea></label>`;
+  h+=`<div class="btnrow"><button class="btn" data-act="bk-load">Einfügen & übernehmen</button></div>`;
+  h+=`<p id="bk-msg" class="sub" style="margin:0" role="status"></p>`;
+  h+=`<p id="persistNote" class="sub" style="margin:0">${persistText()}</p></section>`;
+  return h;
+}
+function bkMsg(t,warn){const e=document.getElementById("bk-msg");if(e){e.textContent=t;e.className=warn?"warnline":"sub";e.style.margin="0";}}
+async function shareText(title,text){
+  try{if(navigator.share){await navigator.share({title,text});return "geteilt";}}catch(e){if(e&&e.name==="AbortError")return "abgebrochen";}
+  try{await navigator.clipboard.writeText(text);return "kopiert";}catch(e){}
+  return "manuell";
+}
+function showManual(text){const t=document.getElementById("bk-in");if(t){t.value=text;t.focus();t.select();}}
+function importCode(raw,btn){
+  const m=String(raw||"").match(/GYMPLAN-(BACKUP|PLAN):([A-Za-z0-9+/=]+)/);
+  if(!m){bkMsg("Kein gültiger Code gefunden. Er beginnt mit GYMPLAN-BACKUP: oder GYMPLAN-PLAN:",true);return;}
+  let o;try{o=JSON.parse(b64dec(m[2]));}catch(e){bkMsg("Der Code ist unvollständig oder beschädigt. Bitte komplett kopieren.",true);return;}
+  if(m[1]==="PLAN"){
+    const p=cleanPlan(o);if(!p){bkMsg("In diesem Plan wurden keine Übungen gefunden.",true);return;}
+    S.plans[p.id]=p;if(!S.active)S.active=p.id;commit();render();
+    setTimeout(()=>bkMsg("Plan „"+p.name+"“ hinzugefügt."),0);return;
+  }
+  if(!btn.classList.contains("arm")){btn.classList.add("arm");btn.textContent="Ersetzt ALLE Daten auf diesem Handy. Nochmal tippen";bkMsg("Achtung: Die Sicherung ersetzt alle Pläne, Häkchen und Gewichte auf diesem Handy.",true);setTimeout(()=>{if(btn.isConnected){btn.classList.remove("arm");btn.textContent="Einfügen & übernehmen";}},5000);return;}
+  S=normalize(o);S.updated=Date.now();saveLocal();UI.week=curWeek();UI.edit=null;render();
+  setTimeout(()=>bkMsg("Sicherung wiederhergestellt."),0);
+}
 function renderWelcome(){
-  view.innerHTML=`<section class="card"><h3>Willkommen</h3><p style="margin:0">Erstelle zuerst einen Plan: Nimm eine Vorlage und passe sie an, oder stell dir einen leeren Plan selbst zusammen. Jede Übung hat ein Feld für dein Gewicht und einen Pausen-Timer.</p></section><section class="card"><h3>Plan wählen</h3>${tplCards()}</section><div class="foot"><span>Deine Daten bleiben nur auf diesem Handy gespeichert.</span></div>`;
+  view.innerHTML=`<section class="card"><h3>Willkommen</h3><p style="margin:0">Erstelle zuerst einen Plan: Nimm eine Vorlage und passe sie an, oder stell dir einen leeren Plan selbst zusammen. Jede Übung hat ein Feld für dein Gewicht und einen Pausen-Timer.</p></section><section class="card"><h3>Plan wählen</h3>${tplCards()}</section>${bkSection()}<div class="foot"><span>Deine Daten bleiben nur auf diesem Handy gespeichert.</span></div>`;
 }
 function renderPlans(){
   let h='';
@@ -1102,11 +1153,12 @@ function renderPlans(){
       h+=`<div class="pcard${wrOn?" on":""}"><div class="ptop"><div><h4>WR Offseason 2026/27</h4><span class="sub">18 Wochen · Tag A, B, C</span></div><span class="chip pdf">PDF-Plan</span></div><div class="btnrow">${wrOn?'<span class="pill flat">Aktiv</span>':'<button class="btn primary" data-act="p-act" data-id="wr">Aktivieren</button>'}<button class="btn danger" data-act="p-wrdel">Entfernen</button></div></div>`;}
     mine.forEach(p=>{
       const on=S.active===p.id;
-      h+=`<div class="pcard${on?" on":""}"><div class="ptop"><div><h4>${esc(p.name||"Mein Plan")}</h4><span class="sub">${p.days.length} ${p.days.length===1?"Tag":"Tage"} · ${p.days.reduce((a,d)=>a+d.items.length,0)} Übungen</span></div>${goalChip(p.goal)}</div><div class="btnrow">${on?'<span class="pill flat">Aktiv</span>':`<button class="btn primary" data-act="p-act" data-id="${p.id}">Aktivieren</button>`}<button class="btn" data-act="p-edit" data-id="${p.id}">Bearbeiten</button><button class="btn ghost" data-act="p-copy" data-id="${p.id}">Kopieren</button><button class="btn danger" data-act="p-del" data-id="${p.id}">Löschen</button></div></div>`;
+      h+=`<div class="pcard${on?" on":""}"><div class="ptop"><div><h4>${esc(p.name||"Mein Plan")}</h4><span class="sub">${p.days.length} ${p.days.length===1?"Tag":"Tage"} · ${p.days.reduce((a,d)=>a+d.items.length,0)} Übungen</span></div>${goalChip(p.goal)}</div><div class="btnrow">${on?'<span class="pill flat">Aktiv</span>':`<button class="btn primary" data-act="p-act" data-id="${p.id}">Aktivieren</button>`}<button class="btn" data-act="p-edit" data-id="${p.id}">Bearbeiten</button><button class="btn ghost" data-act="p-copy" data-id="${p.id}">Kopieren</button><button class="btn ghost" data-act="p-share" data-id="${p.id}">Teilen</button><button class="btn danger" data-act="p-del" data-id="${p.id}">Löschen</button></div></div>`;
     });
     h+='</div></section>';
   }
   h+=`<section class="card"><h3>Neuen Plan erstellen</h3><p class="sub" style="margin:0">Starte mit einer Vorlage und passe sie an, oder fang leer an.</p>${tplCards()}</section>`;
+  h+=bkSection();
   view.innerHTML=h;
 }
 
@@ -1360,6 +1412,10 @@ view.addEventListener("click",e=>{
     if(b.classList.contains("arm")){S.wrAdded=false;if(S.active==="wr")S.active=Object.keys(S.plans)[0]||"";commit();render();}
     else{b.classList.add("arm");b.textContent="Wirklich entfernen?";setTimeout(()=>{if(b.isConnected){b.classList.remove("arm");b.textContent="Entfernen";}},3500);}
   }
+  else if(a==="bk-save"){const code=backupCode();shareText("Gymplan-Sicherung",code).then(r=>{if(r==="geteilt")bkMsg("Sicherung geteilt. Bewahre die Nachricht gut auf.");else if(r==="kopiert")bkMsg("Sicherung kopiert. Füge sie z. B. in WhatsApp an dich selbst ein.");else if(r==="manuell"){showManual(code);bkMsg("Der Code steht im Feld oben und ist markiert. Kopiere ihn von dort.");}});}
+  else if(a==="bk-load")importCode(document.getElementById("bk-in").value,b);
+  else if(a==="p-share"){const p=S.plans[b.dataset.id];const code=planCode(p);const text="Mein Trainingsplan „"+(p.name||"Plan")+"“ für die Gymplan-App ("+location.origin+location.pathname+"). In der App unter Pläne → Sichern & Teilen einfügen:\n"+code;
+    shareText("Gymplan: "+(p.name||"Plan"),text).then(r=>{if(r==="kopiert")bkMsg("Plan kopiert. Schick ihn an deinen Kollegen.");else if(r==="manuell"){showManual(text);bkMsg("Der Plan-Code steht im Feld unten und ist markiert. Kopiere ihn von dort.");}else if(r==="geteilt")bkMsg("Plan geteilt.");});}
   else if(a==="p-copy"){const o=S.plans[b.dataset.id];const p=JSON.parse(JSON.stringify(o));p.id="p"+uid();p.name=(o.name||"Plan")+" (Kopie)";p.days.forEach(d=>{d.u=uid();d.items.forEach(it=>it.u=uid());});S.plans[p.id]=p;commit();render();}
   else if(a==="p-del"){
     if(b.classList.contains("arm")){const id=b.dataset.id;delete S.plans[id];if(S.active===id)S.active=S.wrAdded?"wr":(Object.keys(S.plans)[0]||"");commit();render();}
@@ -1429,6 +1485,7 @@ document.getElementById("soundBtn").onclick=()=>{UIS.sound=!UIS.sound;saveUI();r
 
 render();
 initCloud();
+askPersist();
 
 /* Offline-Speicher registrieren (nur wenn die App über https oder localhost läuft) */
 if("serviceWorker" in navigator && /^https?:$/.test(location.protocol) && !/claude\.ai$|claudeusercontent/.test(location.hostname)){
