@@ -1,7 +1,7 @@
 {
-  "name": "WR Gymplan",
+  "name": "Gymplan",
   "short_name": "Gymplan",
-  "description": "Trainingsplan WR Offseason 2026/27 mit Timer, Abhaken und Übungserklärungen",
+  "description": "Trainingspläne erstellen und abhaken, mit Gewicht, Pausen-Timer und Übungserklärungen",
   "lang": "de",
   "start_url": "./",
   "scope": "./",

@@ -1,6 +1,6 @@
 // Offline-Speicher für die WR-Gymplan-App.
 // Mit Internet lädt die App immer die neueste Version, ohne Internet die gespeicherte.
-const VERSION = "gymplan-v3";
+const VERSION = "gymplan-v5";
 const APP_FILES = ["./", "./index.html", "./bibliothek.js", "./manifest.json", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 
 self.addEventListener("install", (event) => {

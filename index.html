@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<title>WR Gymplan</title>
+<title>Gymplan</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -77,7 +77,7 @@ h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance;line-height:1.05}
 .ph-dl{background:var(--ph-dl);color:var(--ph-light-ink)}.ph-p{background:var(--ph-p);color:#fff}.ph-e{background:var(--ph-e);color:#fff}
 .sub{font-size:13px;color:var(--muted)}
 .today-link{border:0;background:none;color:var(--accent);font-weight:600;font-size:13px;padding:2px 4px;text-decoration:underline}
-.tabs{display:grid;grid-template-columns:repeat(4,1fr)}
+.tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
 .tabs button{background:none;border:0;border-bottom:3px solid transparent;padding:10px 0 9px;font:700 15px/1 var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .ownhead{display:grid;gap:2px;text-align:center;padding-block:2px 4px}
 .ownhead b{font:800 22px/1.05 var(--display);text-transform:uppercase;letter-spacing:.02em}
@@ -121,6 +121,7 @@ main .wrap{padding-block:16px 24px;display:grid;gap:16px}
 .days{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .day{border:1.5px solid var(--line);background:var(--surface);border-radius:var(--r);padding:10px 10px 12px;text-align:left;display:grid;gap:4px;min-width:0;position:relative}
 .day .L{font:800 30px/1 var(--display);color:var(--accent)}
+.cbtn{border:1.5px dashed var(--line);background:none;border-radius:12px;min-height:44px;padding:8px 12px;font-size:13.5px;font-weight:600;color:var(--muted);margin-top:-8px}
 .day .t{font-size:12px;line-height:1.25;color:var(--muted)}
 .day .done-dot{position:absolute;top:10px;right:10px;font-size:11px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
 .day.on{border-color:var(--fg);background:var(--fg);color:var(--bg)}
@@ -282,8 +283,8 @@ table.tests{border-collapse:collapse;width:100%;min-width:420px;font-size:14px}
   <div class="wrap">
     <div class="brandrow">
       <div class="brand">
-        <div class="eyebrow">Offseason 2026/27 · Wide Receiver</div>
-        <h1>WR <span>Gymplan</span></h1>
+        <div class="eyebrow">Dein Trainingsplan</div>
+        <h1>Gym<span>plan</span></h1>
       </div>
       <button id="soundBtn" class="iconbtn" aria-pressed="true">Ton an</button>
     </div>
@@ -786,8 +787,18 @@ function mountFigs(root){root.querySelectorAll("[data-fig]").forEach(h=>{const s
 
 /* ================= ZUSTAND & SPEICHERN ================= */
 const LS="wr-gymplan-v1", LSUI="wr-gymplan-ui";
-function blank(){return {v:1,updated:0,checks:{},kg:{},tests:{},sess:{},swaps:{},start:"",plans:{},active:"wr",kgLast:{}};}
-function normalize(s){const b=blank();s=s&&typeof s==="object"?s:{};for(const k of ["checks","kg","tests","sess","swaps","plans","kgLast"])b[k]=s[k]&&typeof s[k]==="object"?s[k]:{};b.start=typeof s.start==="string"?s.start:"";b.active=typeof s.active==="string"&&(s.active==="wr"||b.plans[s.active])?s.active:"wr";b.updated=+s.updated||0;return b;}
+function blank(){return {v:1,updated:0,checks:{},kg:{},tests:{},sess:{},swaps:{},start:"",plans:{},active:"",wrAdded:false,kgLast:{}};}
+function normalize(s){
+  const b=blank();s=s&&typeof s==="object"?s:{};
+  for(const k of ["checks","kg","tests","sess","swaps","plans","kgLast"])b[k]=s[k]&&typeof s[k]==="object"?s[k]:{};
+  b.start=typeof s.start==="string"?s.start:"";b.updated=+s.updated||0;
+  // Wer die App schon mit dem WR-Plan benutzt hat, behält ihn
+  b.wrAdded=s.wrAdded!=null?!!s.wrAdded:(b.updated>0&&(s.active==null||s.active==="wr"));
+  Object.values(b.plans).forEach(p=>{if(!p.goal)p.goal=p.type==="in"?"in":"off";delete p.type;});
+  const a=typeof s.active==="string"?s.active:(b.wrAdded?"wr":"");
+  b.active=(a==="wr"&&b.wrAdded)||b.plans[a]?a:"";
+  return b;
+}
 let S=blank();
 try{const r=localStorage.getItem(LS);if(r)S=normalize(JSON.parse(r));}catch(e){}
 let UIS={sound:true};
@@ -908,7 +919,9 @@ document.getElementById("dMinus").onclick=()=>{if(T.end){T.end-=15000;T.total=Ma
 
 /* ================= UI-STATE ================= */
 const WD=new Date().getDay();
-const UI={week:curWeek(),day:UIS.day&&UIS.dayDate===new Date().toDateString()?UIS.day:({1:"A",2:"A",3:"B",4:"B",5:"B",6:"C",0:"C"})[WD],tab:"train"};
+// Standard-Tag: der heute zuletzt gewählte, sonst der erste noch offene Tag von A und B (Tag C nur bei Bedarf)
+function defaultDay(){const w=curWeek();for(const L of ["A","B"]){const c=dayCounts(w,L);if(c.done<c.tot)return L;}return "A";}
+const UI={week:curWeek(),day:UIS.day&&UIS.dayDate===new Date().toDateString()?UIS.day:defaultDay(),tab:S.active?"train":"plans"};
 const view=document.getElementById("view");
 
 function renderHead(){
@@ -924,11 +937,13 @@ function renderHead(){
 
 function render(){
   renderHead();
-  const own=S.active!=="wr"&&S.plans[S.active];
-  document.querySelector(".weeknav").hidden=!!own;
+  const wr=S.active==="wr",own=!wr&&S.plans[S.active];
+  document.querySelector(".weeknav").hidden=!wr;
   document.getElementById("ownHead").hidden=!own;
-  if(own){document.getElementById("ownName").textContent=own.name||"Eigener Plan";document.getElementById("ownSub").textContent=(own.type==="in"?"In-Season":"Offseason")+" · KW "+isoWeek().split("-W")[1]+" · Häkchen gelten für diese Woche";}
-  if(UI.tab==="train"){if(own)renderOwnTrain(own);else renderTrain();}
+  document.querySelectorAll('.tabs [data-tab="plan"],.tabs [data-tab="tests"]').forEach(b=>b.hidden=!wr);
+  if(!wr&&(UI.tab==="plan"||UI.tab==="tests"))UI.tab="train";
+  if(own){document.getElementById("ownName").textContent=own.name||"Mein Plan";document.getElementById("ownSub").textContent=goalName(own.goal)+" · KW "+isoWeek().split("-W")[1]+" · Häkchen gelten für diese Woche";}
+  if(UI.tab==="train"){if(own)renderOwnTrain(own);else if(wr)renderTrain();else renderWelcome();}
   else if(UI.tab==="plans"){if(UI.edit&&S.plans[UI.edit])renderEdit(S.plans[UI.edit]);else{UI.edit=null;renderPlans();}}
   else if(UI.tab==="plan")renderPlan();else renderTests();
 }
@@ -936,9 +951,11 @@ function safeRender(){const a=document.activeElement;if(a&&a.tagName==="INPUT"&&
 
 function renderTrain(){
   const w=UI.week,d=UI.day,ph=phaseOf(w),day=DAYS[d];
-  let h='<div class="days" role="tablist">';
-  for(const L of ["A","B","C"]){const c=dayCounts(w,L);h+=`<button class="day${L===d?" on":""}" data-act="day" data-d="${L}" role="tab" aria-selected="${L===d}"><span class="done-dot">${c.done}/${c.tot}</span><span class="L">${L}</span><span class="t">${DAYS[L].short}</span></button>`;}
+  const dl=d==="C"?["A","B","C"]:["A","B"];
+  let h=`<div class="days" role="tablist" style="grid-template-columns:repeat(${dl.length},1fr)">`;
+  for(const L of dl){const c=dayCounts(w,L);h+=`<button class="day${L===d?" on":""}" data-act="day" data-d="${L}" role="tab" aria-selected="${L===d}"><span class="done-dot">${c.done}/${c.tot}</span><span class="L">${L}</span><span class="t">${DAYS[L].short}</span></button>`;}
   h+='</div>';
+  if(d!=="C")h+=`<button class="cbtn" data-act="day" data-d="C">+ Tag C einblenden · optional, z. B. wenn ein Training ausfällt</button>`;
   h+=`<div class="dayhead"><h2>${day.title}</h2><p>${day.sub} · ${day.dur}</p></div>`;
   if(ph.deload)h+=`<div class="banner"><span><b>Deload-Woche.</b> Volumen −40 %, die Sätze sind unten schon reduziert. ${ph.name==="Feiertage"?"1–2 Einheiten diese Woche reichen.":"Gewichte wie zuletzt, nichts erzwingen."}</span></div>`;
   if([1,10,18].includes(w))h+=`<div class="banner neutral"><span><b>Testwoche.</b> Broad Jump, einbeiniger Broad Jump, Klimmzüge und Back Squat 3er testen.</span><button data-act="tab" data-tab="tests">Tests öffnen</button></div>`;
@@ -1036,32 +1053,60 @@ const CATN={};CATS.forEach(c=>CATN[c.id]=c.name);
 function lib(id){
   const x=LIBM[id];if(!x)return null;
   const e=x.ex?EX[x.ex]:null;
-  return {id,cat:x.cat,where:x.where,tags:x.tags||[],off:x.off,ins:x.ins,rest:x.rest||0,hold:x.hold||0,
+  return {id,cat:x.cat,where:x.where,d:x.d,off:x.off,ins:x.ins,iso:!!x.iso,rest:x.rest||0,hold:x.hold||0,
     name:x.name||(e&&e.name)||id,fig:x.fig||(e?(e.figByPhase?e.figByPhase[0]:e.fig):null),
     why:x.why||(e&&e.why)||"",steps:x.steps||(e&&e.steps)||[],cues:e?e.cues:[],err:e?e.err:""};
 }
 function isoWeek(dt){const d=dt?new Date(dt):new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()+3-((d.getDay()+6)%7));const w1=new Date(d.getFullYear(),0,4);const n=1+Math.round(((d-w1)/864e5-3+((w1.getDay()+6)%7))/7);return d.getFullYear()+"-W"+String(n).padStart(2,"0");}
 function uid(){return Math.random().toString(36).slice(2,9);}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-function mkItem(libId,type,dose,rest){const l=lib(libId);return {u:uid(),lib:libId,dose:dose||(l?(type==="in"?l.ins:l.off):"3×8"),rest:rest!=null?rest:(l?l.rest:60)};}
-function planFromTpl(t){const p={id:"p"+uid(),name:t.name,type:t.type,days:t.days.map(d=>({u:uid(),name:d.name,items:d.items.map(a=>mkItem(a[0],t.type,a[1],a[2]))}))};return p;}
+function goalName(g){const x=GOALS.find(z=>z.id===g);return x?x.name:"Muskelaufbau";}
+function goalChip(g){return `<span class="chip ${g==="in"?"in":g==="off"?"off":"pdf"}">${esc(goalName(g))}</span>`;}
+function doseFor(l,goal){
+  if(!l)return "3×10";
+  if(goal==="in")return l.ins||l.d||"2×6";
+  if(goal==="off"||goal==="ath")return l.off||l.d||"3×8";
+  if(l.where==="Feld")return l.off||l.d;
+  if(goal==="strength")return l.iso?"3×10":"4×5";
+  return l.d||(l.iso?"3×12":"3×10");
+}
+function restFor(l,goal){
+  if(!l)return 90;
+  if(l.where==="Feld"||l.rest===0)return l.rest;
+  if(goal==="muscle")return l.iso?60:90;
+  if(goal==="strength")return l.iso?60:(l.rest>=120?180:120);
+  return l.rest||(l.iso?60:90);
+}
+function mkItem(libId,goal,dose,rest){const l=lib(libId);return {u:uid(),lib:libId,dose:dose||doseFor(l,goal),rest:rest!=null?rest:restFor(l,goal)};}
+function planFromTpl(t){const p={id:"p"+uid(),name:t.name,goal:t.goal,days:t.days.map(d=>({u:uid(),name:d.name,items:d.items.map(a=>mkItem(a[0],t.goal,a[1],a[2]))}))};return p;}
 const RESTS=[0,30,45,60,75,90,120,150,180,240];
 function restLbl(s){return s?(s>=60?(s%60?fmtT(s):s/60+" min"):s+" s"):"keine";}
-function suggested(l,type){return (SUGGEST[type]||[]).includes(l.id);}
+function suggested(l,goal){return (SUGGEST[goal]||[]).includes(l.id);}
 
+function tplCards(){
+  let h='<div class="plist">';
+  TEMPLATES.forEach(t=>{h+=`<div class="pcard"><div class="ptop"><div><h4>${esc(t.name)}</h4><span class="sub">${esc(t.desc)}</span></div>${goalChip(t.goal)}</div><div class="sub">${t.days.map(d=>esc(d.name)).join(" · ")}</div><div class="btnrow"><button class="btn primary" data-act="p-tpl" data-id="${t.id}">Vorlage übernehmen</button></div></div>`;});
+  if(!S.wrAdded)h+=`<div class="pcard"><div class="ptop"><div><h4>WR Offseason 2026/27 (18 Wochen)</h4><span class="sub">Fertiger Football-Plan für Wide Receiver mit Phasen, Deloads, Tests und Übungserklärungen.</span></div><span class="chip pdf">PDF-Plan</span></div><div class="btnrow"><button class="btn primary" data-act="p-wr">Plan hinzufügen</button></div></div>`;
+  h+=`<div class="pcard"><div class="ptop"><div><h4>Leerer Plan</h4><span class="sub">Selbst zusammenstellen: Übungen per Auswahlliste, mit Vorschlägen passend zu deinem Ziel.</span></div></div><div class="btnrow"><button class="btn" data-act="p-new">Leeren Plan erstellen</button></div></div>`;
+  return h+'</div>';
+}
+function renderWelcome(){
+  view.innerHTML=`<section class="card"><h3>Willkommen</h3><p style="margin:0">Erstelle zuerst einen Plan: Nimm eine Vorlage und passe sie an, oder stell dir einen leeren Plan selbst zusammen. Jede Übung hat ein Feld für dein Gewicht und einen Pausen-Timer.</p></section><section class="card"><h3>Plan wählen</h3>${tplCards()}</section><div class="foot"><span>Deine Daten bleiben nur auf diesem Handy gespeichert.</span></div>`;
+}
 function renderPlans(){
-  let h='<section class="card"><h3>Meine Pläne</h3><p class="sub" style="margin:0">Der aktive Plan erscheint im Tab Training.</p><div class="plist">';
-  const wrOn=S.active==="wr";
-  h+=`<div class="pcard${wrOn?" on":""}"><div class="ptop"><div><h4>WR Offseason 2026/27</h4><span class="sub">18 Wochen · Tag A, B, C</span></div><span class="chip pdf">PDF</span></div><div class="btnrow">${wrOn?'<span class="pill flat">Aktiv</span>':'<button class="btn primary" data-act="p-act" data-id="wr">Aktivieren</button>'}</div></div>`;
-  Object.values(S.plans).forEach(p=>{
-    const on=S.active===p.id;
-    h+=`<div class="pcard${on?" on":""}"><div class="ptop"><div><h4>${esc(p.name||"Eigener Plan")}</h4><span class="sub">${p.days.length} ${p.days.length===1?"Tag":"Tage"} · ${p.days.reduce((a,d)=>a+d.items.length,0)} Übungen</span></div><span class="chip ${p.type==="in"?"in":"off"}">${p.type==="in"?"In-Season":"Offseason"}</span></div><div class="btnrow">${on?'<span class="pill flat">Aktiv</span>':`<button class="btn primary" data-act="p-act" data-id="${p.id}">Aktivieren</button>`}<button class="btn" data-act="p-edit" data-id="${p.id}">Bearbeiten</button><button class="btn ghost" data-act="p-copy" data-id="${p.id}">Kopieren</button><button class="btn danger" data-act="p-del" data-id="${p.id}">Löschen</button></div></div>`;
-  });
-  h+='</div></section>';
-  h+='<section class="card"><h3>Neuen Plan erstellen</h3><p class="sub" style="margin:0">Starte mit einer Vorlage und passe sie an, oder fang leer an.</p><div class="plist">';
-  TEMPLATES.forEach(t=>{h+=`<div class="pcard"><div class="ptop"><div><h4>${esc(t.name)}</h4><span class="sub">${esc(t.desc)}</span></div><span class="chip ${t.type==="in"?"in":"off"}">${t.type==="in"?"In-Season":"Offseason"}</span></div><div class="sub">${t.days.map(d=>esc(d.name)).join(" · ")}</div><div class="btnrow"><button class="btn primary" data-act="p-tpl" data-id="${t.id}">Vorlage übernehmen</button></div></div>`;});
-  h+='<div class="btnrow"><button class="btn" data-act="p-new" data-type="off">Leerer Plan Offseason</button><button class="btn" data-act="p-new" data-type="in">Leerer Plan In-Season</button></div></div></section>';
-  h+='<section class="card"><h3>Plan aus einer PDF</h3><p class="sub" style="margin:0">Hast du einen neuen Trainingsplan als PDF? Schick ihn Claude, dann kommt er hier als Plan dazu.</p></section>';
+  let h='';
+  const mine=Object.values(S.plans);
+  if(mine.length||S.wrAdded){
+    h+='<section class="card"><h3>Meine Pläne</h3><p class="sub" style="margin:0">Der aktive Plan erscheint im Tab Training.</p><div class="plist">';
+    if(S.wrAdded){const wrOn=S.active==="wr";
+      h+=`<div class="pcard${wrOn?" on":""}"><div class="ptop"><div><h4>WR Offseason 2026/27</h4><span class="sub">18 Wochen · Tag A, B, C</span></div><span class="chip pdf">PDF-Plan</span></div><div class="btnrow">${wrOn?'<span class="pill flat">Aktiv</span>':'<button class="btn primary" data-act="p-act" data-id="wr">Aktivieren</button>'}<button class="btn danger" data-act="p-wrdel">Entfernen</button></div></div>`;}
+    mine.forEach(p=>{
+      const on=S.active===p.id;
+      h+=`<div class="pcard${on?" on":""}"><div class="ptop"><div><h4>${esc(p.name||"Mein Plan")}</h4><span class="sub">${p.days.length} ${p.days.length===1?"Tag":"Tage"} · ${p.days.reduce((a,d)=>a+d.items.length,0)} Übungen</span></div>${goalChip(p.goal)}</div><div class="btnrow">${on?'<span class="pill flat">Aktiv</span>':`<button class="btn primary" data-act="p-act" data-id="${p.id}">Aktivieren</button>`}<button class="btn" data-act="p-edit" data-id="${p.id}">Bearbeiten</button><button class="btn ghost" data-act="p-copy" data-id="${p.id}">Kopieren</button><button class="btn danger" data-act="p-del" data-id="${p.id}">Löschen</button></div></div>`;
+    });
+    h+='</div></section>';
+  }
+  h+=`<section class="card"><h3>Neuen Plan erstellen</h3><p class="sub" style="margin:0">Starte mit einer Vorlage und passe sie an, oder fang leer an.</p>${tplCards()}</section>`;
   view.innerHTML=h;
 }
 
@@ -1076,12 +1121,12 @@ function exOptions(sel,type){
 function renderEdit(p){
   let h=`<div class="btnrow" style="justify-content:space-between"><button class="btn ghost" data-act="ed-done">‹ Zurück</button><button class="btn primary" data-act="ed-done">Fertig</button></div>`;
   h+=`<section class="card"><label class="field" for="ed-name">Name des Plans<input id="ed-name" data-act="ed-name" maxlength="60" autocomplete="off"></label>`;
-  h+=`<label class="field" for="ed-type">Phase (bestimmt die ★ Vorschläge und Standard-Sätze)<select id="ed-type" data-act="ed-type"><option value="off"${p.type!=="in"?" selected":""}>Offseason: aufbauen</option><option value="in"${p.type==="in"?" selected":""}>In-Season: erhalten, frisch bleiben</option></select></label></section>`;
+  h+=`<label class="field" for="ed-type">Ziel (bestimmt die ★ Vorschläge, Sätze und Pausen neuer Übungen)<select id="ed-type" data-act="ed-type">${GOALS.map(g=>`<option value="${g.id}"${p.goal===g.id?" selected":""}>${esc(g.name)}: ${esc(g.hint)}</option>`).join("")}</select></label></section>`;
   p.days.forEach((d,di)=>{
     h+=`<section class="dayed"><div class="dtop"><span class="dnum">${di+1}</span><input id="dn-${d.u}" data-act="ed-dayname" data-d="${di}" maxlength="40" placeholder="Name des Tages" aria-label="Name von Tag ${di+1}" style="height:42px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--fg);padding:0 10px;font:600 15px var(--body);min-width:0"><button class="btn danger" data-act="ed-delday" data-d="${di}" style="min-height:36px;padding:0 10px">Tag löschen</button></div>`;
     if(!d.items.length)h+='<div class="empty">Noch keine Übungen. Füge welche aus den Vorschlägen hinzu.</div>';
     d.items.forEach((it,ii)=>{
-      h+=`<div class="erow"><select id="ex-${it.u}" data-act="ed-ex" data-d="${di}" data-i="${ii}" aria-label="Übung ${ii+1}">${exOptions(it.lib,p.type)}</select>`;
+      h+=`<div class="erow"><select id="ex-${it.u}" data-act="ed-ex" data-d="${di}" data-i="${ii}" aria-label="Übung ${ii+1}">${exOptions(it.lib,p.goal)}</select>`;
       h+=`<div class="ctl"><button data-act="ed-up" data-d="${di}" data-i="${ii}" aria-label="Nach oben"${ii===0?" disabled":""}>↑</button><button data-act="ed-down" data-d="${di}" data-i="${ii}" aria-label="Nach unten"${ii===d.items.length-1?" disabled":""}>↓</button><button data-act="ed-rm" data-d="${di}" data-i="${ii}" aria-label="Entfernen">✕</button></div>`;
       h+=`<div class="r2"><input id="do-${it.u}" data-act="ed-dose" data-d="${di}" data-i="${ii}" maxlength="40" aria-label="Sätze und Wiederholungen" placeholder="z. B. 3×8"><select id="re-${it.u}" data-act="ed-rest" data-d="${di}" data-i="${ii}" aria-label="Pause">${RESTS.map(s=>`<option value="${s}"${+it.rest===s?" selected":""}>⏱ ${s?restLbl(s):"0"}</option>`).join("")}</select></div></div>`;
     });
@@ -1103,11 +1148,11 @@ function openPicker(di){
 }
 function drawPicker(){
   const p=S.plans[UI.edit],day=p.days[UI.pick.d],have=new Set(day.items.map(x=>x.lib)),cat=UI.pick.cat;
-  let h=`<div class="shtitle"><h2 id="shTitle">Übung hinzufügen</h2></div><p class="sub" style="margin:0">Tag ${UI.pick.d+1}${day.name?": "+esc(day.name):""} · ★ = Vorschlag für ${p.type==="in"?"die Season":"die Offseason"}</p>`;
+  let h=`<div class="shtitle"><h2 id="shTitle">Übung hinzufügen</h2></div><p class="sub" style="margin:0">Tag ${UI.pick.d+1}${day.name?": "+esc(day.name):""} · ★ = Vorschlag für ${esc(goalName(p.goal))}</p>`;
   h+=`<div class="pickcats"><button data-pcat="sug" class="${cat==="sug"?"on":""}">★ Vorschläge</button>${CATS.map(c=>`<button data-pcat="${c.id}" class="${cat===c.id?"on":""}">${esc(c.name)}</button>`).join("")}</div><div class="picklist">`;
   let xs=LIB.map(x=>lib(x.id));
-  if(cat==="sug")xs=xs.filter(l=>suggested(l,p.type)&&!have.has(l.id)).sort((a,b)=>CATS.findIndex(c=>c.id===a.cat)-CATS.findIndex(c=>c.id===b.cat));else xs=xs.filter(l=>l.cat===cat).sort((a,b)=>suggested(b,p.type)-suggested(a,p.type));
-  xs.forEach(l=>{h+=`<button class="pick${have.has(l.id)?" has":""}" data-pick="${l.id}"><div><b>${esc(l.name)}</b><span>${esc(CATN[l.cat])} · ${esc(l.where)} · ${esc(p.type==="in"?l.ins:l.off)}${have.has(l.id)?" · schon im Tag":""}</span></div>${suggested(l,p.type)?'<span class="star">★ Vorschlag</span>':""}</button>`;});
+  if(cat==="sug")xs=xs.filter(l=>suggested(l,p.goal)&&!have.has(l.id)).sort((a,b)=>CATS.findIndex(c=>c.id===a.cat)-CATS.findIndex(c=>c.id===b.cat));else xs=xs.filter(l=>l.cat===cat).sort((a,b)=>suggested(b,p.goal)-suggested(a,p.goal));
+  xs.forEach(l=>{h+=`<button class="pick${have.has(l.id)?" has":""}" data-pick="${l.id}"><div><b>${esc(l.name)}</b><span>${esc(CATN[l.cat])} · ${esc(l.where)} · ${esc(doseFor(l,p.goal))} · Pause ${esc(restLbl(restFor(l,p.goal)))}${have.has(l.id)?" · schon im Tag":""}</span></div>${suggested(l,p.goal)?'<span class="star">★ Vorschlag</span>':""}</button>`;});
   h+='</div>';
   shBody.innerHTML=h;
 }
@@ -1122,7 +1167,7 @@ function renderOwnTrain(p){
   p.days.forEach((x,i)=>{const c=ownCounts(p,x);h+=`<button class="day${i===UI.oday?" on":""}" data-act="o-day" data-i="${i}" role="tab" aria-selected="${i===UI.oday}"><span class="done-dot">${c.done}/${c.tot}</span><span class="L">${i+1}</span><span class="t">${esc(x.name||"Tag "+(i+1))}</span></button>`;});
   h+='</div>';
   const c=ownCounts(p,d);
-  h+=`<div class="dayhead"><h2>${esc(d.name||"Tag "+(UI.oday+1))}</h2><p>${d.items.length} Übungen · ${p.type==="in"?"In-Season: alles mit RIR 3, nichts bis zur Grenze":"Offseason"}</p></div>`;
+  h+=`<div class="dayhead"><h2>${esc(d.name||"Tag "+(UI.oday+1))}</h2><p>${d.items.length} Übungen · ${esc(goalName(p.goal))}${p.goal==="in"?": alles mit RIR 3, nichts bis zur Grenze":""}</p></div>`;
   h+=`<div class="prog"><div class="row"><span><b>${c.done}</b> von ${c.tot} Sätzen erledigt</span><button class="pill" data-act="p-edit" data-id="${p.id}">Bearbeiten</button></div><div class="bar"><i id="barFill" style="width:${c.tot?Math.round(c.done/c.tot*100):0}%"></i></div></div>`;
   if(!d.items.length)h+='<div class="empty">Keine Übungen an diesem Tag.</div>';
   d.items.forEach((it,ii)=>{
@@ -1170,7 +1215,7 @@ function openLibSheet(libId,dose){
   h+=`<div class="shtitle"><h2 id="shTitle">${esc(l.name)}</h2></div>`;
   h+=`<div class="meta"><span class="pill">${esc(CATN[l.cat])}</span><span class="pill">${esc(l.where)}</span>${dose?`<span class="pill">${esc(dose)}</span>`:""}</div>`;
   if(l.why)h+=`<p class="why">${esc(l.why)}</p>`;
-  h+=`<div class="ptab"><div><span>Vorschlag Offseason</span>${esc(l.off)}</div><div><span>Vorschlag In-Season</span>${esc(l.ins)}</div></div>`;
+  h+=`<div class="ptab">${GOALS.map(g=>`<div><span>${esc(g.name)}</span>${esc(doseFor(l,g.id))} · ${esc(restLbl(restFor(l,g.id)))}</div>`).join("")}</div>`;
   if(l.steps.length)h+=`<div class="sec"><h3>So geht's</h3><ol>${l.steps.map(s=>`<li>${esc(s)}</li>`).join("")}</ol></div>`;
   if(l.cues&&l.cues.length)h+=`<div class="sec"><h3>Darauf achten</h3><ul>${l.cues.map(s=>`<li>${esc(s)}</li>`).join("")}</ul></div>`;
   if(l.err)h+=`<div class="sec"><h3>Häufiger Fehler</h3><ul><li>${esc(l.err)}</li></ul></div>`;
@@ -1281,7 +1326,7 @@ sheet.addEventListener("click",e=>{
   if(e.target.closest("[data-close]")){closeSheet();return;}
   const pc=e.target.closest("[data-pcat]");if(pc){UI.pick.cat=pc.dataset.pcat;drawPicker();return;}
   const pk=e.target.closest("[data-pick]");
-  if(pk){const p=S.plans[UI.edit];p.days[UI.pick.d].items.push(mkItem(pk.dataset.pick,p.type));commit();closeSheet();const y=window.scrollY;render();window.scrollTo({top:y});return;}
+  if(pk){const p=S.plans[UI.edit];p.days[UI.pick.d].items.push(mkItem(pk.dataset.pick,p.goal));commit();closeSheet();const y=window.scrollY;render();window.scrollTo({top:y});return;}
   const s=e.target.closest("[data-swap]");if(!s)return;
   const it=findItem(UI.day,s.dataset.code);
   if(s.dataset.swap)S.swaps[it.ex]=s.dataset.swap;else delete S.swaps[it.ex];
@@ -1308,11 +1353,16 @@ view.addEventListener("click",e=>{
   /* Plan-Baukasten */
   else if(a==="p-act"){S.active=b.dataset.id;UI.oday=0;commit();UI.tab="train";render();window.scrollTo({top:0});}
   else if(a==="p-edit"){UI.tab="plans";UI.edit=b.dataset.id;render();window.scrollTo({top:0});}
-  else if(a==="p-tpl"){const t=TEMPLATES.find(x=>x.id===b.dataset.id);const p=planFromTpl(t);S.plans[p.id]=p;commit();UI.edit=p.id;render();window.scrollTo({top:0});}
-  else if(a==="p-new"){const ty=b.dataset.type==="in"?"in":"off";const p={id:"p"+uid(),name:ty==="in"?"Mein Season-Plan":"Mein Offseason-Plan",type:ty,days:[{u:uid(),name:"Tag 1",items:[]}]};S.plans[p.id]=p;commit();UI.edit=p.id;render();window.scrollTo({top:0});}
+  else if(a==="p-tpl"){const t=TEMPLATES.find(x=>x.id===b.dataset.id);const p=planFromTpl(t);S.plans[p.id]=p;if(!S.active)S.active=p.id;commit();UI.tab="plans";UI.edit=p.id;render();window.scrollTo({top:0});}
+  else if(a==="p-new"){const p={id:"p"+uid(),name:"Mein Plan",goal:"muscle",days:[{u:uid(),name:"Tag 1",items:[]}]};S.plans[p.id]=p;if(!S.active)S.active=p.id;commit();UI.tab="plans";UI.edit=p.id;render();window.scrollTo({top:0});}
+  else if(a==="p-wr"){S.wrAdded=true;S.active="wr";commit();UI.week=curWeek();UI.tab="train";render();window.scrollTo({top:0});}
+  else if(a==="p-wrdel"){
+    if(b.classList.contains("arm")){S.wrAdded=false;if(S.active==="wr")S.active=Object.keys(S.plans)[0]||"";commit();render();}
+    else{b.classList.add("arm");b.textContent="Wirklich entfernen?";setTimeout(()=>{if(b.isConnected){b.classList.remove("arm");b.textContent="Entfernen";}},3500);}
+  }
   else if(a==="p-copy"){const o=S.plans[b.dataset.id];const p=JSON.parse(JSON.stringify(o));p.id="p"+uid();p.name=(o.name||"Plan")+" (Kopie)";p.days.forEach(d=>{d.u=uid();d.items.forEach(it=>it.u=uid());});S.plans[p.id]=p;commit();render();}
   else if(a==="p-del"){
-    if(b.classList.contains("arm")){const id=b.dataset.id;delete S.plans[id];if(S.active===id)S.active="wr";commit();render();}
+    if(b.classList.contains("arm")){const id=b.dataset.id;delete S.plans[id];if(S.active===id)S.active=S.wrAdded?"wr":(Object.keys(S.plans)[0]||"");commit();render();}
     else{b.classList.add("arm");b.textContent="Wirklich löschen?";setTimeout(()=>{if(b.isConnected){b.classList.remove("arm");b.textContent="Löschen";}},3500);}
   }
   else if(a==="ed-done"){UI.edit=null;render();window.scrollTo({top:0});}
@@ -1346,12 +1396,11 @@ view.addEventListener("click",e=>{
 view.addEventListener("change",e=>{
   const t=e.target;
   if(t.dataset.act==="myweek"){const v=+t.value;if(v>=1&&v<=WEEKS){setMyWeek(v);commit();UI.week=curWeek();render();}return;}
-  if(t.dataset.act==="ed-type"){const p=S.plans[UI.edit];p.type=t.value==="in"?"in":"off";commit();render();return;}
+  if(t.dataset.act==="ed-type"){const p=S.plans[UI.edit];p.goal=GOALS.some(g=>g.id===t.value)?t.value:"muscle";commit();render();return;}
   if(t.dataset.act==="ed-ex"&&t.value){
     const p=S.plans[UI.edit],it=p.days[+t.dataset.d].items[+t.dataset.i],old=lib(it.lib),nl=lib(t.value);
-    const oldDef=old?(p.type==="in"?old.ins:old.off):"";
-    if(!it.dose||it.dose===oldDef)it.dose=p.type==="in"?nl.ins:nl.off;
-    if(old&&+it.rest===old.rest)it.rest=nl.rest;
+    if(!it.dose||!old||it.dose===doseFor(old,p.goal))it.dose=doseFor(nl,p.goal);
+    if(!old||+it.rest===restFor(old,p.goal))it.rest=restFor(nl,p.goal);
     it.lib=t.value;commit();const y=window.scrollY;render();window.scrollTo({top:y});return;
   }
   if(t.dataset.act==="ed-rest"){const p=S.plans[UI.edit];p.days[+t.dataset.d].items[+t.dataset.i].rest=+t.value;commit();return;}
